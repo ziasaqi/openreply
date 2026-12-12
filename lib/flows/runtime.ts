@@ -29,7 +29,11 @@ import {
 import { isFlowPayload } from "./graph";
 import { loadLiveFlows, prismaFlowStore, touchContact } from "./store";
 
-const FOLLOW_RECHECK_DELAYS_MS = (process.env.FOLLOW_RECHECK_DELAYS_MS ?? "20000,40000")
+// After someone taps "I'm following" and Instagram still says no, look again
+// every few seconds (~15 s in all) so a real new follow is caught quickly and
+// someone who didn't follow hears back fast. Override with
+// FLOW_FOLLOW_RECHECK_DELAYS_MS (comma-separated ms between checks).
+const FOLLOW_RECHECK_DELAYS_MS = (process.env.FLOW_FOLLOW_RECHECK_DELAYS_MS ?? "2500,2500,3000,3000,4000")
   .split(",")
   .map(Number)
   .filter((ms) => ms > 0);

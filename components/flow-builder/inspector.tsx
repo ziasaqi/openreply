@@ -429,7 +429,7 @@ export default function Inspector({ node, instagramAccountId, readOnly, onChange
               <p className="rounded-lg bg-surface p-3 text-xs text-muted">
                 Instagram only answers this after the person taps a button, so put a message with a
                 “continue” button before it. If they tap “I&apos;m following” but Instagram still says no,
-                OpenReply looks again after 20 and 40 seconds before asking them again.
+                OpenReply keeps checking for about 15 seconds before asking them again.
               </p>
               <Field label="If Instagram won't say">
                 <select

@@ -172,6 +172,11 @@ export async function startFromComment(
       detail: match.keyword,
     });
 
+    const triggerId = flow.graph.nodes.find((n) => n.type === "trigger")?.id;
+    const first = triggerId ? nextNodeId(flow.graph, triggerId, "next") : null;
+    await executeFrom(deps, flow, run, input.contact, first, {});
+
+    // The public reply goes out after the DM, so the DM arrives first.
     if (match.trigger.publicReplies.length > 0) {
       const pool = match.trigger.publicReplies.filter((r) => r.trim());
       if (pool.length > 0) {
@@ -193,9 +198,6 @@ export async function startFromComment(
       }
     }
 
-    const triggerId = flow.graph.nodes.find((n) => n.type === "trigger")?.id;
-    const first = triggerId ? nextNodeId(flow.graph, triggerId, "next") : null;
-    await executeFrom(deps, flow, run, input.contact, first, {});
     return flow.id;
   }
   return null;
