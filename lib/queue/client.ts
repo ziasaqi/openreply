@@ -80,15 +80,25 @@ export interface ProcessMessageJob {
   senderId: string;
 }
 
+// A delayed automation step: a delay node finishing, or a follow re-check.
+export interface ProcessFlowStepJob {
+  runId: string;
+  nodeId: string;
+  mode: "run" | "recheck";
+  attempt?: number;
+}
+
 export type DmQueueJob =
   | ProcessCommentJob
   | ProcessPostbackJob
   | ProcessFollowUpJob
-  | ProcessMessageJob;
+  | ProcessMessageJob
+  | ProcessFlowStepJob;
 
 export const POSTBACK_JOB_NAME = "process-postback";
 export const FOLLOWUP_JOB_NAME = "process-followup";
 export const MESSAGE_JOB_NAME = "process-message";
+export const FLOW_STEP_JOB_NAME = "process-flow-step";
 
 let dmQueue: Queue<DmQueueJob> | null = null;
 

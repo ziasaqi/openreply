@@ -86,6 +86,8 @@ model Workspace {
   webhookEvents     WebhookEvent[]
   operationalEvents OperationalEvent[]
   serviceKeys       ServiceKey[]
+  flows             Flow[]
+  contacts          Contact[]
 
   @@index([ownerId])
 }
@@ -164,6 +166,8 @@ model InstagramAccount {
   dmLogs      DmLog[]
   linkClicks  LinkClick[]
   followerSnapshots FollowerSnapshot[]
+  flows       Flow[]
+  contacts    Contact[]
 
   @@index([workspaceId])
 }
@@ -444,4 +448,116 @@ model ZernioConnection {
 model PostbackDelivery {
   id String @id
   createdAt DateTime @default(now())
+}
+
+// ─── Automations (visual flows) ───────────────────────────────────────────────
+// A flow is a graph of steps (trigger → message → condition → action …) edited
+// on the canvas. The engine in lib/flows runs `publishedGraph`; edits to `graph`
+// only take effect when the flow is published again.
+
+enum FlowStatus {
+  DRAFT
+  LIVE
+}
+
+enum FlowRunStatus {
+  ACTIVE
+  WAITING
+  DONE
+  FAILED
+}
+
+model Flow {
+  id                 String     @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String
+  name               String
+  status             FlowStatus @default(DRAFT)
+  /// The draft being edited: { nodes: FlowNode[], edges: FlowEdge[] }.
+  graph              Json
+  /// What the engine runs. Set when the flow is published.
+  publishedGraph     Json?
+  publishedAt        DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  runs             FlowRun[]
+  events           FlowEvent[]
+
+  @@index([workspaceId])
+  @@index([instagramAccountId, status])
+}
+
+/// Everyone who has commented, messaged or tapped a button, per Instagram account.
+model Contact {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String
+  /// Instagram-scoped user id of the person.
+  igsid              String
+  username           String?
+  name               String?
+  email              String?
+  phone              String?
+  tags               String[]  @default([])
+  /// Custom fields: { [key]: string }.
+  fields             Json      @default("{}")
+  isFollower         Boolean?
+  followCheckedAt    DateTime?
+  firstSeenAt        DateTime  @default(now())
+  lastSeenAt         DateTime  @default(now())
+  /// Last DM or button tap from them. Instagram allows messages for 24 hours after it.
+  lastInboundAt      DateTime?
+  /// While set and in the future, automations leave this person alone (live chat).
+  automationPausedUntil DateTime?
+
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  runs             FlowRun[]
+
+  @@unique([instagramAccountId, igsid])
+  @@index([workspaceId, lastSeenAt])
+}
+
+/// One person going through one flow.
+model FlowRun {
+  id            String        @id @default(cuid())
+  flowId        String
+  contactId     String
+  /// The comment or message id that started the run. Unique per flow, so a
+  /// retried webhook never starts the same run twice.
+  triggerRef    String
+  status        FlowRunStatus @default(ACTIVE)
+  currentNodeId String?
+  /// The comment the run may still send its one private reply to.
+  commentId     String?
+  /// Engine state: visits per node, what it is waiting for.
+  state         Json          @default("{}")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  flow    Flow    @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([flowId, triggerRef])
+  @@index([contactId, status])
+}
+
+/// Metrics: one row per thing that happened in a flow.
+model FlowEvent {
+  id        String   @id @default(cuid())
+  flowId    String
+  nodeId    String?
+  contactId String?
+  /// STARTED, SENT, CLICKED, FAILED, EMAIL, PHONE, FOLLOW_YES, FOLLOW_NO
+  type      String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  flow Flow @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@index([flowId, type])
+  @@index([flowId, nodeId])
 }

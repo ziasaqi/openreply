@@ -124,6 +124,15 @@ vi.mock("@/lib/ops/worker-health", () => ({
   recordWorkerAlert: vi.fn(),
 }));
 
+// Automations (lib/flows) are tested in flows-engine.test.ts; here they stay
+// out of the way so these tests cover campaigns alone.
+vi.mock("@/lib/flows/runtime", () => ({
+  runFlowsForComment: vi.fn(async () => false),
+  runFlowsForMessage: vi.fn(async () => false),
+  runFlowsForPostback: vi.fn(async () => false),
+  runFlowStep: vi.fn(async () => {}),
+}));
+
 vi.mock("@/lib/queue/client", () => ({
   getDMQueue: () => ({
     add: mockQueueAdd,
@@ -131,6 +140,7 @@ vi.mock("@/lib/queue/client", () => ({
   getRedisConnection: vi.fn(),
   POSTBACK_JOB_NAME: "process-postback",
   FOLLOWUP_JOB_NAME: "process-followup",
+  FLOW_STEP_JOB_NAME: "process-flow-step",
   MESSAGE_JOB_NAME: "process-message",
 }));
 

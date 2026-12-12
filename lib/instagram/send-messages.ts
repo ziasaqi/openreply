@@ -245,6 +245,44 @@ export async function sendDirectMessageWithLinkButton({
   });
 }
 
+/** Send a flow message (text plus up to three postback/link buttons). */
+export async function sendFlowMessage({
+  context,
+  instagramAccountId,
+  recipient,
+  text,
+  buttons,
+}: {
+  context: InstagramContext;
+  instagramAccountId: string;
+  recipient: { userId: string } | { commentId: string; postId?: string };
+  text: string;
+  buttons: Button[];
+}) {
+  if (context.provider === "META")
+    return meta.sendFlowMessage(
+      context,
+      instagramAccountId,
+      "commentId" in recipient ? { comment_id: recipient.commentId } : { id: recipient.userId },
+      text,
+      buttons
+    );
+  return "commentId" in recipient
+    ? sendZernioMessage({
+        context,
+        commentId: recipient.commentId,
+        postId: recipient.postId,
+        text,
+        buttons: buttons.length ? buttons : undefined,
+      })
+    : sendZernioMessage({
+        context,
+        recipientId: recipient.userId,
+        text,
+        buttons: buttons.length ? buttons : undefined,
+      });
+}
+
 export async function sendCommentReply({
   context,
   commentId,

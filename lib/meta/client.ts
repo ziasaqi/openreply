@@ -487,6 +487,54 @@ export async function sendDirectMessageWithLinkButton(
   return handleResponse(response);
 }
 
+/**
+ * Send a flow message: plain text, or a button template with up to three
+ * buttons mixing postback and link buttons. The recipient is either a comment
+ * (its one private reply) or a user's IGSID.
+ */
+export async function sendFlowMessage(
+  auth: MetaAuth,
+  instagramAccountId: string,
+  recipient: { comment_id: string } | { id: string },
+  text: string,
+  buttons: Array<
+    | { type: "postback"; title: string; payload: string }
+    | { type: "url"; title: string; url: string }
+  >
+): Promise<{ recipient_id: string; message_id: string }> {
+  const accessToken = tokenOf(auth);
+  const message =
+    buttons.length === 0
+      ? { text: text.slice(0, 1000) }
+      : {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "button",
+              text: text.slice(0, 640),
+              buttons: buttons.slice(0, 3).map((b) =>
+                b.type === "url"
+                  ? { type: "web_url", title: b.title.slice(0, 20), url: b.url }
+                  : { type: "postback", title: b.title.slice(0, 20), payload: b.payload }
+              ),
+            },
+          },
+        };
+  const response = await fetch(
+    `${instagramGraphBase(auth)}/${instagramAccountId}/messages`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ recipient, message }),
+    }
+  );
+
+  return handleResponse(response);
+}
+
 export async function sendCommentReply(
   auth: MetaAuth,
   commentId: string,

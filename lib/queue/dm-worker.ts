@@ -12,6 +12,8 @@ import {
   getRedisConnection,
   MESSAGE_JOB_NAME,
   POSTBACK_JOB_NAME,
+  FLOW_STEP_JOB_NAME,
+  type ProcessFlowStepJob,
   FOLLOWUP_JOB_NAME,
   type DmQueueJob,
   type ProcessCommentJob,
@@ -64,6 +66,12 @@ import { TRACKED_LINK_ORDER } from "@/lib/tracking/link-order";
 import { hashRecipientId } from "@/lib/tracking/server";
 
 import { ZernioApiError } from "@/lib/zernio/client";
+import {
+  runFlowStep,
+  runFlowsForComment,
+  runFlowsForMessage,
+  runFlowsForPostback,
+} from "@/lib/flows/runtime";
 
 const BACKOFF_DELAYS = [5 * 60 * 1000, 15 * 60 * 1000, 45 * 60 * 1000];
 
@@ -300,7 +308,9 @@ async function sendRevealDirectMessage({
 
 
 function connectionScope(data: DmQueueJob) {
-  return data.accountConnectionId ? { instagramAccountId: data.accountConnectionId } : {};
+  return "accountConnectionId" in data && data.accountConnectionId
+    ? { instagramAccountId: data.accountConnectionId }
+    : {};
 }
 
 // A comment the rate limiter will not send now: queue it again for when it may,
@@ -434,6 +444,9 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
   // later (the requeued job runs every campaign again) or another job already
   // holds its slot. Public replies still go out for the remaining campaigns.
   let dmDeferred = false;
+  // Set when any campaign matched: it owns the comment's one private reply, so
+  // automations (flows) leave this comment alone.
+  let campaignMatched = false;
 
   for (const automation of automations) {
     // "Any word" campaigns fire on every comment; otherwise require a keyword hit.
@@ -448,6 +461,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     if (!matchResult.matched) {
       continue;
     }
+    campaignMatched = true;
 
     const existingLog = await prisma.dmLog.findUnique({
       where: {
@@ -976,6 +990,11 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
       throw sendError;
     }
   }
+
+  // Automations (visual flows) take the comments no campaign matched.
+  if (!campaignMatched) {
+    await runFlowsForComment(job.data, { privateReplyTaken: false });
+  }
 }
 
 async function sendPostbackOnce({
@@ -1066,6 +1085,9 @@ async function sendFollowRecheckAck({
  */
 async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
   const { instagramAccountId, userId, payload, fallback } = job.data;
+
+  // Taps on automation buttons carry a "flow:" payload.
+  if (await runFlowsForPostback(job.data)) return;
 
   const isFollowCheck = payload.startsWith("followcheck:");
   if (!isFollowCheck && !payload.startsWith("reveal:")) return;
@@ -1458,6 +1480,10 @@ async function processFollowUp(job: Job<ProcessFollowUpJob>): Promise<void> {
 async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
   const { instagramAccountId, messageId, messageText, senderId } = job.data;
 
+  // An automation answers first: a reply to a question it asked, or its own
+  // DM keyword. When it does, campaigns stay quiet so nobody gets two replies.
+  if (await runFlowsForMessage(job.data)) return;
+
   const automations = await prisma.automation.findMany({
     where: {
       ...connectionScope(job.data),
@@ -1722,6 +1748,9 @@ async function dispatchJob(job: Job<DmQueueJob>): Promise<void> {
   if (job.name === MESSAGE_JOB_NAME) {
     return processMessage(job as Job<ProcessMessageJob>);
   }
+  if (job.name === FLOW_STEP_JOB_NAME) {
+    return runFlowStep((job as Job<ProcessFlowStepJob>).data);
+  }
   return processComment(job as Job<ProcessCommentJob>);
 }
 
@@ -1743,7 +1772,8 @@ async function recordWorkerFailure(
   error: Error
 ) {
   try {
-    const instagramAccountId = job?.data.instagramAccountId;
+    const instagramAccountId =
+      job && "instagramAccountId" in job.data ? job.data.instagramAccountId : undefined;
     const commentId =
       job && "commentId" in job.data ? job.data.commentId : null;
     const account = instagramAccountId
