@@ -24,6 +24,7 @@ import {
   type Recipient,
 } from "@/lib/flows/engine";
 import type { FlowGraph } from "@/lib/flows/types";
+import { templateGraph } from "@/lib/flows/templates";
 
 // ─── The "alex" flow: comment → button → follow check → link / follow prompt ──
 
@@ -497,5 +498,66 @@ describe("flow engine: other steps", () => {
     await dm(world, "guide");
     expect([...world.runs.values()][0].status).toBe("FAILED");
     expect(world.events.some((e) => e.detail?.includes("loop"))).toBe(true);
+  });
+});
+
+describe("flow engine: follow-gate template with a 'not following' message", () => {
+  function templateWorld() {
+    const graph = templateGraph("follow-gate");
+    const trigger = graph.nodes[0];
+    if (trigger.type === "trigger" && trigger.data.triggers[0].kind === "comment") {
+      trigger.data.triggers[0].postIds = ["post1"];
+    }
+    for (const n of graph.nodes) {
+      if (n.type === "message") for (const b of n.data.buttons) if (b.kind === "url") b.url = "https://example.com";
+    }
+    return makeWorld(graph);
+  }
+  const notFollowing = (t: string) => t.startsWith("Hmm, it looks like you're not following");
+
+  it("passes the publish checks as shipped (once a post and link are set)", () => {
+    const world = templateWorld();
+    expect(checkGraph(world.flow.graph).filter((i) => i.level === "error")).toEqual([]);
+  });
+
+  it("someone who taps “I'm following” without following gets the custom message, never the link", async () => {
+    const world = templateWorld();
+    await comment(world);
+    world.follow.value = false;
+    await tap(world, 0, "send");
+    expect(world.sent[1].text).toMatch(/^Almost there/);
+
+    await tap(world, 1, "following"); // lies
+    expect(world.scheduled[0]).toMatchObject({ job: { nodeId: "follows-again", mode: "recheck", attempt: 1 } });
+    await resumeStep(world.deps, world.scheduled[0].job);
+    await resumeStep(world.deps, world.scheduled[1].job);
+    expect(notFollowing(world.sent[2].text)).toBe(true);
+
+    await tap(world, 2, "following-now"); // lies again
+    for (let i = 2; i < world.scheduled.length; i++) await resumeStep(world.deps, world.scheduled[i].job);
+    expect(world.scheduled).toHaveLength(4); // both re-checks ran again
+    expect(notFollowing(world.sent[3].text)).toBe(true);
+    expect(world.sent.some((s) => s.text.startsWith("Here you go"))).toBe(false);
+  });
+
+  it("someone who really followed gets the link once Instagram catches up", async () => {
+    const world = templateWorld();
+    await comment(world);
+    world.follow.value = false;
+    await tap(world, 0, "send");
+    await tap(world, 1, "following");
+    world.follow.value = true; // shows up 20 s later
+    await resumeStep(world.deps, world.scheduled[0].job);
+    expect(world.sent[2].text).toMatch(/^Here you go/);
+    expect(world.sent.some((s) => notFollowing(s.text))).toBe(false);
+  });
+
+  it("a follower gets the link on the first tap, with no waiting", async () => {
+    const world = templateWorld();
+    await comment(world);
+    world.follow.value = true;
+    await tap(world, 0, "send");
+    expect(world.sent[1].text).toMatch(/^Here you go/);
+    expect(world.scheduled).toHaveLength(0);
   });
 });

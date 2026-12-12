@@ -11,7 +11,7 @@ export const FLOW_TEMPLATES: { id: FlowTemplateId; name: string; description: st
     id: "follow-gate",
     name: "Comment → follow → link",
     description:
-      "Someone comments a keyword, gets a DM with a button, and only receives the link once Instagram confirms they follow you.",
+      "Someone comments a keyword, gets a DM with a button, and only receives the link once Instagram confirms they follow you. Anyone who taps “I'm following” without following gets a separate message.",
   },
   {
     id: "comment-link",
@@ -74,13 +74,31 @@ export function templateGraph(id: FlowTemplateId): FlowGraph {
               buttons: [{ id: "following", title: "I'm following ✅", kind: "next" }],
             },
           },
+          {
+            id: "follows-again",
+            type: "condition",
+            position: { x: 1460, y: 380 },
+            data: { check: "follows", unknownAs: "no" },
+          },
+          {
+            id: "not-following",
+            type: "message",
+            position: { x: 1820, y: 480 },
+            data: {
+              text: "Hmm, it looks like you're not following yet 👀 Follow my account, then tap below and the link is yours.",
+              buttons: [{ id: "following-now", title: "Now I'm following", kind: "next" }],
+            },
+          },
         ],
         edges: [
           { id: "e-trigger", from: "trigger", fromHandle: "next", to: "opening" },
           { id: "e-send", from: "opening", fromHandle: "btn:send", to: "follows" },
           { id: "e-yes", from: "follows", fromHandle: "yes", to: "link" },
           { id: "e-no", from: "follows", fromHandle: "no", to: "ask-follow" },
-          { id: "e-again", from: "ask-follow", fromHandle: "btn:following", to: "follows" },
+          { id: "e-claim", from: "ask-follow", fromHandle: "btn:following", to: "follows-again" },
+          { id: "e-yes-again", from: "follows-again", fromHandle: "yes", to: "link" },
+          { id: "e-no-again", from: "follows-again", fromHandle: "no", to: "not-following" },
+          { id: "e-retry", from: "not-following", fromHandle: "btn:following-now", to: "follows-again" },
         ],
       };
 

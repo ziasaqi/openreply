@@ -152,4 +152,9 @@ export type RunState = {
   privateReplyUsed?: boolean;
   /** Waiting for a typed answer to this collect node. */
   awaitingInput?: string;
+  /**
+   * A follow check in this run already said "not following". A later "no"
+   * after they tap a button (claiming they follow now) is re-checked first.
+   */
+  followSaidNo?: boolean;
 };

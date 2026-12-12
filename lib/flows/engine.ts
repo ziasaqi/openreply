@@ -368,15 +368,17 @@ async function executeFrom(
           }
           result = status === null ? node.data.unknownAs === "yes" : status;
 
-          // A repeat tap that still reads "no": Instagram may not show the new
-          // follow yet. Look again after a delay before answering "no".
-          const visits = state.visits![node.id] ?? 0;
+          // They were told to follow, tapped "I'm following", and it still
+          // reads "no": Instagram may not show the new follow yet. Look again
+          // after a delay before answering "no". Works for a loop back to this
+          // check and for a separate second check.
+          const toldToFollow = Boolean(state.followSaidNo) || (state.visits![node.id] ?? 0) > 1;
           const rechecks = opts.recheckAttempt ?? 0;
           if (
             !result &&
             status !== null &&
             opts.fromButton &&
-            visits > 1 &&
+            toldToFollow &&
             rechecks < deps.followRecheckDelaysMs.length
           ) {
             await deps.store.updateRun(run.id, { status: "WAITING", currentNodeId: node.id, state });
@@ -393,6 +395,7 @@ async function executeFrom(
             type: result ? "FOLLOW_YES" : "FOLLOW_NO",
             detail: status === null ? "unknown" : null,
           });
+          if (!result) state.followSaidNo = true;
         } else if (node.data.check === "has_tag") {
           result = contact.tags.includes((node.data.tag ?? "").trim());
         } else if (node.data.check === "has_email") {

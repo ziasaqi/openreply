@@ -28,7 +28,7 @@ const TEMPLATES = [
   {
     id: "follow-gate",
     name: "Comment → follow → link",
-    text: "They comment a keyword and only get the link once Instagram confirms they follow you.",
+    text: "They only get the link once Instagram confirms they follow. Tapping “I'm following” without following gets your own “not following” message.",
   },
   { id: "comment-link", name: "Comment → link", text: "They comment a keyword and get your link in DMs." },
   { id: "collect-email", name: "DM keyword → email", text: "They DM a keyword, you ask for their email and save it." },
