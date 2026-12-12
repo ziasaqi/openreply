@@ -1,0 +1,12 @@
+/node_modules
+/.next/
+/out/
+/coverage
+.env*
+!.env.example
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+/test-results
+/e2e-shots
+/e2e-screens
