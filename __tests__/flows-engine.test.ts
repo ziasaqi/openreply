@@ -291,6 +291,16 @@ describe("flow engine: follow gate", () => {
     expect([...world.runs.values()][0].status).toBe("WAITING");
   });
 
+  it("sends the DM before the public reply, so the DM arrives first", async () => {
+    const order: string[] = [];
+    const send = world.deps.messenger.send;
+    const reply = world.deps.messenger.publicReply;
+    world.deps.messenger.send = async (i) => (order.push("dm"), send(i));
+    world.deps.messenger.publicReply = async (i) => (order.push("public"), reply(i));
+    await comment(world);
+    expect(order).toEqual(["dm", "public"]);
+  });
+
   it("ignores comments that don't match and never starts the same comment twice", async () => {
     expect(await comment(world, "nice reel")).toBeNull();
     await comment(world);
