@@ -17,7 +17,8 @@ const pageTitles: Record<string, StaticMessageKey> = {
   "/campaigns/import": "Import campaigns",
   "/campaigns": "Campaigns",
   "/campaigns/new": "New Campaign",
-  "/automations": "Campaigns",
+  "/automations": "Automations",
+  "/contacts": "Contacts",
   "/automations/new": "New Campaign",
   "/logs": "DM Logs",
   "/settings": "Settings",
@@ -39,7 +40,8 @@ export default function TopBar({
   const pathname = usePathname();
   const title: StaticMessageKey = pageTitles[pathname] ?? (
     pathname.endsWith("/edit") ? "Edit campaign"
-      : pathname.startsWith("/campaigns/") ? "Campaign details" : "Dashboard"
+      : pathname.startsWith("/campaigns/") ? "Campaign details"
+      : pathname.startsWith("/automations/") ? "Automations" : "Dashboard"
   );
 
   return (

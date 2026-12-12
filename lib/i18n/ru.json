@@ -468,5 +468,7 @@
   "{name} Campaign Report": "Отчёт по кампании «{name}»",
   "{type} post": "Пост {type}",
   "”": "»",
-  "← Campaigns": "← Кампании"
+  "← Campaigns": "← Кампании",
+  "Automations": "Автоматизации",
+  "Contacts": "Контакты"
 }
